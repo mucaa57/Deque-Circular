@@ -1,59 +1,30 @@
 
-#include <SDL.h>
-
-#include "deque.h"
-#include "animation.h"
+#include <SDL3/SDL.h>
 
 #include <stdio.h>
 #include <stdbool.h>
 
+#include "deque.h"
+#include "animation.h"
+#include "interface.h"
+#include "renderer.h"
+
 // Configuracoes da aplicacao
 #define WINDOW_WIDTH 1000
 #define WINDOW_HEIGHT 650
-
-#define ANIMATION_DURATION 0.6f
 
 // Estado global da aplicacao
 static bool executando = true;
 
 static Deque deque;
 static Animacao animacao;
-
-// --------------------------------------------------
-// INICIAR OPERACAO
-// --------------------------------------------------
-
-void iniciar_operacao(TipoAnimacao tipo, int valor)
-{
-    if (animation_ativa(&animacao))
-    {
-        printf("Aguarde a animacao atual terminar.\n");
-        return;
-    }
-
-    if ((tipo == ANIM_REMOVER_INICIO ||
-         tipo == ANIM_REMOVER_FIM) &&
-        deque_vazio(&deque))
-    {
-        printf("Nao e possivel remover: deque vazio.\n");
-        return;
-    }
-
-    if (animation_iniciar(
-            &animacao,
-            tipo,
-            valor,
-            ANIMATION_DURATION))
-    {
-        printf("Animacao iniciada. Tipo: %d\n", tipo);
-    }
-}
+static Interface interface;
 
 // --------------------------------------------------
 // CONCLUIR OPERACAO
 // --------------------------------------------------
 
-void concluir_animacao(void)
+static void concluir_animacao(void)
 {
     int valor = animation_valor(&animacao);
 
@@ -66,7 +37,12 @@ void concluir_animacao(void)
         sucesso = deque_inserir_inicio(&deque, valor);
 
         if (sucesso)
+        {
             printf("Inserido no inicio: %d\n", valor);
+            interface_definir_mensagem(
+                &interface,
+                "Elemento inserido no inicio.");
+        }
 
         break;
 
@@ -75,7 +51,12 @@ void concluir_animacao(void)
         sucesso = deque_inserir_fim(&deque, valor);
 
         if (sucesso)
+        {
             printf("Inserido no fim: %d\n", valor);
+            interface_definir_mensagem(
+                &interface,
+                "Elemento inserido no fim.");
+        }
 
         break;
 
@@ -84,7 +65,12 @@ void concluir_animacao(void)
         sucesso = deque_remover_inicio(&deque, &valor);
 
         if (sucesso)
+        {
             printf("Removido do inicio: %d\n", valor);
+            interface_definir_mensagem(
+                &interface,
+                "Elemento removido do inicio.");
+        }
 
         break;
 
@@ -93,7 +79,12 @@ void concluir_animacao(void)
         sucesso = deque_remover_fim(&deque, &valor);
 
         if (sucesso)
+        {
             printf("Removido do fim: %d\n", valor);
+            interface_definir_mensagem(
+                &interface,
+                "Elemento removido do fim.");
+        }
 
         break;
 
@@ -104,14 +95,25 @@ void concluir_animacao(void)
     if (!sucesso)
     {
         printf("Falha ao executar operacao.\n");
+
+        interface_definir_mensagem(
+            &interface,
+            "Falha ao executar operacao.");
+
         return;
     }
 
-    printf("Elementos no deque: %zu\n", deque.tamanho);
+    printf("Elementos no deque: %llu\n", (unsigned long long)deque.tamanho);
 
     if (!deque_validar(&deque))
     {
-        fprintf(stderr, "ERRO: estrutura do deque inconsistente!\n");
+        fprintf(
+            stderr,
+            "ERRO: estrutura do deque inconsistente!\n");
+
+        interface_definir_mensagem(
+            &interface,
+            "ERRO: deque inconsistente!");
 
         executando = false;
     }
@@ -125,11 +127,13 @@ void concluir_animacao(void)
 // PROCESSAMENTO DE EVENTOS
 // --------------------------------------------------
 
-void processar_eventos(SDL_Event *evento)
+static void processar_eventos(void)
 {
-    while (SDL_PollEvent(evento))
+    SDL_Event evento;
+
+    while (SDL_PollEvent(&evento))
     {
-        switch (evento->type)
+        switch (evento.type)
         {
         case SDL_EVENT_QUIT:
 
@@ -139,49 +143,29 @@ void processar_eventos(SDL_Event *evento)
 
         case SDL_EVENT_KEY_DOWN:
 
-            switch (evento->key.key)
+            if (evento.key.key == SDLK_ESCAPE)
             {
-            case SDLK_ESCAPE:
-
                 executando = false;
-
-                break;
-
-            case SDLK_1:
-
-                iniciar_operacao(
-                    ANIM_INSERIR_INICIO, 10);
-
-                break;
-
-            case SDLK_2:
-
-                iniciar_operacao(
-                    ANIM_INSERIR_FIM, 20);
-
-                break;
-
-            case SDLK_3:
-
-                iniciar_operacao(
-                    ANIM_REMOVER_INICIO, 0);
-
-                break;
-
-            case SDLK_4:
-
-                iniciar_operacao(
-                    ANIM_REMOVER_FIM, 0);
-
-                break;
-
-            default:
-                break;
+            }
+            else
+            {
+                interface_processar_evento(
+                    &interface,
+                    &evento,
+                    &deque,
+                    &animacao);
             }
 
             break;
 
         default:
+
+            interface_processar_evento(
+                &interface,
+                &evento,
+                &deque,
+                &animacao);
+
             break;
         }
     }
@@ -191,31 +175,33 @@ void processar_eventos(SDL_Event *evento)
 // ATUALIZACAO DA APLICACAO
 // --------------------------------------------------
 
-void atualizar(float delta_time)
+static void atualizar(float delta_time)
 {
+    // Atualiza o progresso da animacao.
     if (animation_atualizar(&animacao, delta_time))
     {
         concluir_animacao();
     }
+
+    // Atualiza o estado da interface.
+    interface_atualizar(
+        &interface,
+        &deque,
+        &animacao);
 }
 
 // --------------------------------------------------
-// RENDERIZACAO TEMPORARIA
+// RENDERIZACAO
 // --------------------------------------------------
 
-void renderizar(SDL_Renderer *renderer)
+static void renderizar(SDL_Renderer *renderer)
 {
-    SDL_SetRenderDrawColor(
+    renderer_desenhar(
         renderer,
-        25, 28, 36, 255);
-
-    SDL_RenderClear(renderer);
-
-    // Futuramente:
-    // renderer_desenhar_deque(renderer, &deque);
-    // renderer_desenhar_animacao(renderer, &animacao);
-
-    SDL_RenderPresent(renderer);
+        &deque,
+        &animacao,
+        interface.valor,
+        interface.mensagem);
 }
 
 // --------------------------------------------------
@@ -227,25 +213,29 @@ int main(void)
     SDL_Window *window = NULL;
     SDL_Renderer *renderer = NULL;
 
-    SDL_Event evento;
-
-    // Inicializacao do deque
+    // Inicializacao da estrutura de dados.
     deque_inicializar(&deque);
 
-    // Inicializacao da animacao
+    // Inicializacao do sistema de animacao.
     animation_inicializar(&animacao);
 
-    // Inicializacao da SDL3
+    // Inicializacao da interface.
+    interface_inicializar(&interface);
+
+    // Inicializacao da SDL3.
     if (!SDL_Init(SDL_INIT_VIDEO))
     {
-        fprintf(stderr,
-                "Erro ao inicializar SDL3: %s\n",
-                SDL_GetError());
+        fprintf(
+            stderr,
+            "Erro ao inicializar SDL3: %s\n",
+            SDL_GetError());
+
+        deque_destruir(&deque);
 
         return 1;
     }
 
-    // Criacao da janela e renderer
+    // Criacao da janela e do renderizador.
     if (!SDL_CreateWindowAndRenderer(
             "Visualizador de Deque Circular",
             WINDOW_WIDTH,
@@ -254,30 +244,37 @@ int main(void)
             &window,
             &renderer))
     {
-        fprintf(stderr,
-                "Erro ao criar janela: %s\n",
-                SDL_GetError());
+        fprintf(
+            stderr,
+            "Erro ao criar janela: %s\n",
+            SDL_GetError());
 
         SDL_Quit();
+        deque_destruir(&deque);
 
         return 1;
     }
 
+    // Configuracao inicial do renderizador.
+    renderer_inicializar(renderer);
+
+    // Informacoes iniciais.
     printf("\n====================================\n");
     printf("   VISUALIZADOR DE DEQUE CIRCULAR\n");
     printf("====================================\n\n");
 
     printf("CONTROLES:\n");
-    printf("[1] Inserir no inicio\n");
-    printf("[2] Inserir no fim\n");
-    printf("[3] Remover do inicio\n");
-    printf("[4] Remover do fim\n");
+    printf("[CAMPO] Informar valor numerico\n");
+    printf("[BOTAO 1] Inserir no inicio\n");
+    printf("[BOTAO 2] Inserir no fim\n");
+    printf("[BOTAO 3] Remover do inicio\n");
+    printf("[BOTAO 4] Remover do fim\n");
     printf("[ESC] Encerrar aplicacao\n\n");
 
-    // Controle de tempo
+    // Controle de tempo.
     Uint64 anterior = SDL_GetTicks();
 
-    // Loop principal
+    // Loop principal.
     while (executando)
     {
         Uint64 agora = SDL_GetTicks();
@@ -287,7 +284,13 @@ int main(void)
 
         anterior = agora;
 
-        processar_eventos(&evento);
+        // Evita saltos excessivos nas animacoes.
+        if (delta_time > 0.1f)
+        {
+            delta_time = 0.1f;
+        }
+
+        processar_eventos();
 
         atualizar(delta_time);
 
@@ -296,10 +299,13 @@ int main(void)
         SDL_Delay(16);
     }
 
-    // Liberacao de memoria
+    // Encerramento da interface.
+    SDL_StopTextInput(window);
+
+    // Liberacao dos elementos do deque.
     deque_destruir(&deque);
 
-    // Encerramento da SDL3
+    // Destruicao dos recursos SDL.
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
 

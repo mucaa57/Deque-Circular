@@ -1,0 +1,36 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Compilar Projeto Completo",
+            "type": "shell",
+            "command": "gcc",
+            "args": [
+                "-std=c11",
+                "-Wall",
+                "-Wextra",
+                "-Wpedantic",
+                "-g3",
+                "-I${workspaceFolder}/include",
+                "${workspaceFolder}/src/main.c",
+                "${workspaceFolder}/src/deque.c",
+                "${workspaceFolder}/src/animation.c",
+                "${workspaceFolder}/src/renderer.c",
+                "${workspaceFolder}/src/interface.c",
+                "-L${workspaceFolder}/lib",
+                "-lSDL3",
+                "-lm",
+                "-o",
+                "${workspaceFolder}/bin/Visualizador-Deque.exe"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": "$gcc",
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            }
+        }
+    ]
+}
