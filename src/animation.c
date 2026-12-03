@@ -2,6 +2,7 @@
 #include "animation.h"
 
 #include <stddef.h>
+#include <math.h>
 
 // Inicializa o sistema de animacao
 void animation_inicializar(Animacao *animacao)
@@ -33,8 +34,13 @@ bool animation_iniciar(
     if (animacao->ativa)
         return false;
 
-    if (tipo == ANIM_NENHUMA || duracao <= 0.0f)
+    // Valida os parametros da animacao
+    if (tipo == ANIM_NENHUMA ||
+        !isfinite(duracao) ||
+        duracao <= 0.0f)
+    {
         return false;
+    }
 
     animacao->tipo = tipo;
     animacao->valor = valor;
@@ -50,6 +56,7 @@ bool animation_iniciar(
 }
 
 // Atualiza o progresso da animacao
+// Retorna true quando a animacao termina
 bool animation_atualizar(
     Animacao *animacao,
     float delta_time)
@@ -57,7 +64,8 @@ bool animation_atualizar(
     if (animacao == NULL || !animacao->ativa)
         return false;
 
-    if (delta_time < 0.0f)
+    // Impede valores de tempo invalidos
+    if (!isfinite(delta_time) || delta_time < 0.0f)
         return false;
 
     animacao->tempo += delta_time;

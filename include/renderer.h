@@ -11,6 +11,8 @@
 
 void renderer_inicializar(SDL_Renderer *renderer);
 
+void renderer_encerrar(void);
+
 void renderer_desenhar_deque(
     SDL_Renderer *renderer,
     const Deque *deque,
